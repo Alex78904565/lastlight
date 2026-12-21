@@ -285,19 +285,25 @@ const [scriptMeta,...characters]=JSON.parse(scriptSource)
 const specialNames={towncrier:'Town Crier',fortuneteller:'Fortune Teller',scarletwoman:'Scarlet Woman',nodashii:'No Dashii',fanggu:'Fang Gu'}
 const categories=[['Townsfolk',0,13],['Outsiders',13,17],['Minions',17,21],['Demons',21,25]]
 const marksBase='minutes-notes:'+(code||'tabletop')
-let marksKey=marksBase,chatRound=0,chatFilter='all',roundMessages=[],tableInfo=null
+let marksKey=marksBase,chatRound=0,chatFilter='all',roundMessages=[],tableInfo=null,liveScript=null
+function validScript(s){
+  const labels=['Townsfolk','Outsiders','Minions','Demons'],sizes=[13,4,4,4]
+  return s&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=80&&Array.isArray(s.groups)&&s.groups.length===4&&s.groups.every((g,i)=>g&&g.label===labels[i]&&Array.isArray(g.names)&&g.names.length===sizes[i]&&g.names.every(n=>typeof n==='string'&&/^[A-Za-z][A-Za-z '\-]{0,49}$/.test(n)))&&new Set(s.groups.flatMap(g=>g.names)).size===25
+}
 function openScript(){
   const sheet=$('scriptSheet')
-  $('scriptTitle').textContent=scriptMeta.name
-  $('downloadScript').href='data:application/json;charset=utf-8,'+encodeURIComponent(scriptSource+'\n')
-  $('groups').innerHTML=categories.map(([label,start,end])=>{
-    const rows=characters.slice(start,end).map(({id})=>{
-      const name=specialNames[id]||id[0].toUpperCase()+id.slice(1)
-      const wiki='https://wiki.bloodontheclocktower.com/'+name.replaceAll(' ','_')
+  const active=view?.chat?liveScript:null
+  const groups=active?active.groups.map(g=>[g.label,g.names.map(name=>({id:name.toLowerCase().replace(/[^a-z]/g,''),name}))]):categories.map(([label,start,end])=>[label,characters.slice(start,end).map(({id})=>({id,name:specialNames[id]||id[0].toUpperCase()+id.slice(1)}))])
+  const exported=active?JSON.stringify([{id:'_meta',name:active.name,author:'Lastlight'},...groups.flatMap(([,members])=>members.map(({id})=>({id})))],null,2):scriptSource
+  $('scriptTitle').textContent=active?.name||scriptMeta.name
+  $('downloadScript').href='data:application/json;charset=utf-8,'+encodeURIComponent(exported+'\n')
+  $('groups').innerHTML=groups.map(([label,members])=>{
+    const rows=members.map(({id,name})=>{
+      const wiki='https://wiki.bloodontheclocktower.com/'+encodeURIComponent(name.replaceAll(' ','_'))
       const checked=sessionStorage.getItem(marksKey+':'+id)?' checked':''
-      return '<div class="noteRow"><label><input type="checkbox" value="'+id+'"'+checked+'><span>'+name+'</span></label><a target="_blank" rel="noopener noreferrer" aria-label="'+name+' wiki" href="'+wiki+'">↗</a></div>'
+      return '<div class="noteRow"><label><input type="checkbox" value="'+esc(id)+'"'+checked+'><span>'+esc(name)+'</span></label><a target="_blank" rel="noopener noreferrer" aria-label="'+esc(name)+' wiki" href="'+esc(wiki)+'">↗</a></div>'
     }).join('')
-    return '<div class="group"><h3>'+label+' · '+(end-start)+'</h3><div class="roleList">'+rows+'</div></div>'
+    return '<div class="group"><h3>'+esc(label)+' · '+members.length+'</h3><div class="roleList">'+rows+'</div></div>'
   }).join('')
   $('groups').onchange=({target})=>{
     const k=marksKey+':'+target.value
@@ -305,7 +311,7 @@ function openScript(){
     else sessionStorage.removeItem(k)
   }
   $('resetMarks').onclick=()=>{
-    for(const {id} of characters)sessionStorage.removeItem(marksKey+':'+id)
+    for(const {id} of groups.flatMap(([,members])=>members))sessionStorage.removeItem(marksKey+':'+id)
     document.querySelectorAll('#groups input').forEach(el=>el.checked=false)
   }
   if(!sheet.open)sheet.showModal()
@@ -458,6 +464,14 @@ function syncRound(){
     try{sessionStorage.setItem(storage+':round',String(round))}catch{}
   }
   roundMessages=view.messages.slice(start>=0?start:0)
+  liveScript=null
+  const scriptCache=storage+':script:'+round
+  for(const m of [...roundMessages].reverse()){
+    if(m.from!=='storyteller'||m.to!=='table'||!m.text.startsWith('SCRIPT · '))continue
+    try{const s=JSON.parse(m.text.slice('SCRIPT · '.length));if(validScript(s)){liveScript=s;sessionStorage.setItem(scriptCache,JSON.stringify(s));break}}catch{}
+  }
+  if(!liveScript)try{const s=JSON.parse(sessionStorage.getItem(scriptCache));if(validScript(s))liveScript=s}catch{}
+  marksKey=marksBase+':'+round+':'+(liveScript?.name||scriptMeta.name)
   tableInfo=null
   const cache=storage+':tableInfo:'+round
   const ids=new Set(view.players.map(p=>p.id))
@@ -486,7 +500,7 @@ function renderChat(){
   const card=privateRole()
   if(closed||!card||($('myRole').open&&$('myRoleTitle').textContent!==card[0]))concealCard()
   const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
-  const feed=roundMessages.filter(m=>!(m.from==='storyteller'&&m.to==='table'&&m.text.startsWith('TABLE STATE · '))).filter(m=>chatFilter==='all'||(chatFilter==='public'?m.to==='table':m.to!=='table')).map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
+  const feed=roundMessages.filter(m=>!(m.from==='storyteller'&&m.to==='table'&&(m.text.startsWith('TABLE STATE · ')||m.text.startsWith('SCRIPT · ')))).filter(m=>chatFilter==='all'||(chatFilter==='public'?m.to==='table':m.to!=='table')).map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
     ?{...m,text:'Your private character card is ready. Tap “Show my role” above.'}:m).map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
   const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
   const editing=document.activeElement?.id==='draft',caret=$('draft')?.selectionStart
@@ -500,7 +514,7 @@ function renderChat(){
   const hostCard=me.host&&!closed?'<section class="panel card stack"><small>Host · '+esc(view.session)+'</small><h3>Connect this chat</h3><p class="help">Send the line below in the ChatGPT project on the host PC. If listening stops, send it again. You do not need an API key.</p>'+
     '<input readonly aria-label="ChatGPT prompt" id="prompt" value="Join Lastlight session '+esc(view.session)+' as Storyteller and voice the bot seats. Read Relay-Guide.md and keep listening while we play."><button id="promptCopy">Copy chat prompt</button><button class="link" id="closeTable">End session</button></section>':''
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
-    '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(scriptMeta.name)+'</h2>'+
+    '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(liveScript?.name||scriptMeta.name)+'</h2>'+
     '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Game '+chatRound+'</small><strong>'+phase+'</strong></div>'+
     (card&&!closed?'<button id="showRole" aria-haspopup="dialog">Show my role</button>':'')+
     voteBox+
