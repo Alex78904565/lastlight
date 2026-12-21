@@ -102,6 +102,33 @@ textarea{font:inherit;resize:vertical;min-height:78px;width:100%;color:var(--pap
 #panel.chat{grid-template-columns:1.6fr 1fr}
 #panel.chat>*{min-width:0}
 @media(max-width:760px){#panel.chat{grid-template-columns:1fr}}
+.board>section,.board>.stack,.seat,.row>*{min-width:0}
+.entry p,.seat,.help{overflow-wrap:anywhere}
+.inviteActions{display:flex;gap:10px}
+.inviteActions button{flex:1;padding-inline:10px}
+#join .resume{color:var(--teal);border-color:#548c89}
+@media(max-width:760px){
+ body{padding-bottom:env(safe-area-inset-bottom)}
+ .joining .scene{height:155px;min-height:155px}
+ .joining .scene svg{height:230%;top:-70%}
+ .joining .title p,.joining .details{display:none}
+ .joining .title{top:24%}
+ .joining .title h1{font-size:42px}
+ .joining .form{padding:20px}
+ nav.row{gap:6px 14px}
+ nav .serif{font-size:24px}
+ nav #status{order:3;width:100%;font-size:13px}
+ .chat .card{padding:16px}
+ .chatlog{max-height:40svh}
+ .chat h2{font-size:26px}
+ #draft{min-height:70px;font-size:16px}
+ #sendForm{gap:10px}
+ #sendForm select{margin-top:3px}
+ #invite,#prompt{font-size:16px}
+ .seat button.link{min-width:42px;min-height:42px}
+ .chatlog .entry{padding:8px 10px}
+ .chat .kicker{display:none}
+}
 </style>
 </head>
 <body>
@@ -177,9 +204,26 @@ const local=location.hostname==='127.0.0.1'
 const params=new URLSearchParams(location.hash.slice(1))
 const code=params.get('room')||'', beacon=params.get('beacon')||''
 const hostKey=local?params.get('host'):null
+const pair=local?null:params.get('pair')
+const hosting=!!(hostKey||pair)
 const api=local?location.origin:'https://'+beacon+'.trycloudflare.com'
 const valid=/^[\w-]{12}$/.test(code)&&(local||/^[a-z0-9-]{4,100}$/.test(beacon))
 const storage='lastlight-v1:'+api+':'+code
+function savedSeat(){
+  if(!valid||local)return
+  try{
+    const s=JSON.parse(localStorage.getItem(storage))
+    if(s?.expires>Date.now()&&typeof s.key==='string')return s
+    localStorage.removeItem(storage)
+  }catch{}
+}
+function rememberSeat(token,state){
+  if(local)return
+  try{
+    const name=state.players.find(p=>p.id===state.me.id)?.name
+    localStorage.setItem(storage,JSON.stringify({key:token,name,expires:Date.now()+12*3600000}))
+  }catch{}
+}
 let key=sessionStorage.getItem(storage), view, invite, signature, offset=0, revealed=false, busy=false, warning
 function tell(s){$('alert').textContent=s;clearTimeout(warning);warning=setTimeout(()=>$('alert').textContent='',4500)}
 function guide(){$('guide').showModal()}
@@ -244,20 +288,22 @@ function openScript(){
 }
 $('closeScript').onclick=()=>$('scriptSheet').close()
 function intro(){
-  const form=valid?'<label>Your name<input id="name" required maxlength="20" autocomplete="off" placeholder="Enter a display name"></label>':
+  const saved=savedSeat()
+  const form=valid?(saved?'<button type="button" class="resume" id="resume">Rejoin as '+esc(saved.name)+'</button>':'')+'<label>Your name<input id="name" required maxlength="20" autocomplete="off" enterkeyhint="go" placeholder="Enter a display name"></label>':
   '<label>Invitation link<input type="url" required id="link" autocomplete="off" placeholder="Paste the link from your host"></label>'
-  $('app').innerHTML='<section class="intro panel">'+$('coast').innerHTML+
-  '<form id="join" class="form stack"><div class="kicker">'+(hostKey?'Host station':valid?'Invitation received':'A social deduction game')+'</div><h2>'+
-  (hostKey?'Gather your crew':'Join the watch')+'</h2><p>'+
-  (hostKey?'Invite players, add bot seats and open a table for your active ChatGPT conversation.':valid?'Choose a nickname and keep this tab open. At a ChatGPT table, messages go to the host PC and the host’s ChatGPT conversation.':'Bring your group to a ChatGPT table. The host runs the connection on their PC. You can also explore the script without a room.')+'</p>'+
-  form+'<button class="primary" id="submit">'+(hostKey?'Open lobby':valid?'Join game':'Open invitation')+' &nbsp; →</button>'+
-  '<p class="help">'+(valid?'Talk in person or on a voice call.':'Joining friends? Ask the host for this game’s link. No account needed.')+'</p><hr><button type="button" id="openScript">Blood on the Clocktower · Script</button><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
+  $('app').innerHTML='<section class="intro panel '+(valid?'joining':'')+'">'+$('coast').innerHTML+
+  '<form id="join" class="form stack"><div class="kicker">'+(hosting?'Host seat':valid?'Player invitation':'Online game table')+'</div><h2>'+
+  (hosting?'Host the table':'Join the table')+'</h2><p>'+
+  (hosting?'Enter your name first. You’ll get a separate invitation for your friends.':valid?'Choose a nickname. At a ChatGPT table, messages go to the host PC and the host’s ChatGPT conversation.':'Scan the guest QR code with your phone camera, tap the host’s link or paste it below.')+'</p>'+
+  form+'<button class="primary" id="submit">'+(hosting?'Open lobby':valid?'Join game':'Open invitation')+' &nbsp; →</button>'+
+  '<p class="help">'+(valid?(local?'Keep this tab open during play.':'Use your own browser. This phone can remember your seat for up to 12 hours.'):'Hosting? Start Host-Lastlight.cmd on your PC and scan the first code yourself.')+'</p><hr><button type="button" id="openScript">Blood on the Clocktower · Script</button><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
+  if(saved)$('resume').onclick=()=>{key=saved.key;request('poll')}
   $('openScript').onclick=openScript
   $('how').onclick=guide
   $('try').onclick=practice
   $('join').onsubmit=e=>{
     e.preventDefault()
-    if(valid) return request('join',{name:$('name').value.trim(),hostKey})
+    if(valid) return request('join',{name:$('name').value.trim(),hostKey,pair})
     try{
       const u=new URL($('link').value.trim()), p=new URLSearchParams(u.hash.slice(1))
       if(u.origin!==location.origin||!(/^[\w-]{12}$/.test(p.get('room')||''))||(!local&&!/^[a-z0-9-]{4,100}$/.test(p.get('beacon')||''))) throw Error()
@@ -280,10 +326,12 @@ async function request(type,extra={}){
     if(!r.headers.get('content-type')?.includes('json')) throw Error()
     const d=await r.json()
     if(!r.ok){
-      if(r.status===401){sessionStorage.removeItem(storage);key=null;view=null;signature=null;intro()}
+      if(r.status===401){sessionStorage.removeItem(storage);try{localStorage.removeItem(storage)}catch{}key=null;view=null;signature=null;intro()}
       tell(d.error||'Please try again.');return
     }
+    if(type==='join'||!view)rememberSeat(d.key,d.view)
     key=d.key;sessionStorage.setItem(storage,key)
+    if(pair&&type==='join'&&d.view.me.host&&d.invite)history.replaceState(null,'',d.invite)
     invite=d.invite
     const {now,...state}=d.view
     offset=now-Date.now()
@@ -308,7 +356,7 @@ function roster(){
 function lobby(){
   const n=view.players.length
   return '<div class="panel card stack"><div class="kicker">Lobby</div><h2>Gather the crew</h2><p>Add bot seats or invite friends before opening the table. At a ChatGPT table, the Storyteller and all bots share one conversation.</p><p class="help">Messages are saved on the host PC. Private messages are hidden from other players’ screens, but the host computer and ChatGPT can read them. Use nicknames.</p>'+
-  (view.me.host?(invite?'<label>'+(invite.startsWith('http:')?'Local test · same PC only':'Player invitation')+'<input id="invite" readonly value="'+esc(invite)+'"></label><button id="copy">Copy player link</button>':'<p class="info">Connecting the remote invitation. You can practice while you wait.</p>')+
+  (view.me.host?(invite?'<label>'+(invite.startsWith('http:')?'Local test · same PC only':'Player invitation')+'<input id="invite" readonly value="'+esc(invite)+'"></label><div class="inviteActions"><button id="copy">Copy player link</button>'+(invite.startsWith('https:')?'<button id="share" class="primary">Share invite</button>':'')+'</div>':'<p class="info">Connecting the remote invitation. You can practice while you wait.</p>')+
   '<button data-do="bots" '+(n>=12?'disabled':'')+'>+ Add bot</button><button class="primary" data-do="table">Open ChatGPT table</button><p class="help">Requires the updated PC host and an active ChatGPT turn. You’ll get a session ID to send in this project.</p><hr><button data-do="start" '+(n<4?'disabled':'')+'>Lastlight practice '+(n<4?'· Need '+(4-n)+' more':'· Start game')+'</button>':'<p class="info">You’re in. The host will start when everyone is here.</p>')+'</div>'
 }
 function secret(){
@@ -383,6 +431,13 @@ function render(){
   $('openScript').onclick=openScript
   $('how').onclick=guide
   if($('copy'))$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite);tell('Player link copied.')}catch{$('invite').select();tell('Press Ctrl+C to copy.')}}
+  if($('share'))$('share').onclick=async()=>{
+    if(navigator.share){
+      try{await navigator.share({title:'Lastlight',text:'Join my table',url:invite});return}
+      catch(e){if(e.name==='AbortError')return}
+    }
+    $('copy').click()
+  }
   if($('flip'))$('flip').onclick=()=>{revealed=!revealed;render()}
   if($('commit'))$('commit').onclick=()=>$('target').value?act(view.phase==='Discussion'?'nominate':'choose',$('target').value):tell('Make a selection first.')
   if($('skip'))$('skip').onclick=()=>{if(confirm('End this phase for everyone? Missing visits will be random and missing votes will pass.'))act('advance')}
