@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#081920">
+<title>Lastlight • The keeper’s watch</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#fff4dc;--dim:#acc3c6;--gold:#f4c27e;--line:#365159;--teal:#95ded0}
+body{margin:0;background:radial-gradient(ellipse at 15% 25%,#163843,transparent 70%),#06151c;color:var(--paper);font:16px/1.5 'Segoe UI',system-ui,sans-serif;min-height:100svh}
+main{width:min(1070px,94%);margin:auto;padding:clamp(18px,6vh,74px) 0}
+h1,h2,h3,p{margin:0}h1,h2,h3,.serif{font-family:Georgia,serif;font-weight:400;line-height:1.1}
+h1{font-size:clamp(58px,7.2vw,96px);letter-spacing:-.055em}
+h2{font-size:clamp(30px,4vw,43px);letter-spacing:-.035em}
+h3{font-size:25px}p{color:var(--dim)}b,strong{font-weight:600}
+small,.kicker,time{font-size:12px;font-weight:650;letter-spacing:.15em;text-transform:uppercase;color:var(--gold)}
+button,input,select{font:inherit;border-radius:8px;padding:13px 16px;width:100%;border:1px solid var(--line);background:#081c24;color:var(--paper)}
+button{cursor:pointer;color:#f2e8d5;background:#18343e;font-weight:600;transition:filter .18s,transform .18s}
+button:hover:enabled{filter:brightness(1.19);transform:translateY(-1px)}
+button:disabled{opacity:.52;cursor:default}
+.primary{color:#261c12;background:linear-gradient(110deg,#ffd59a,#edac69);border:0;box-shadow:0 4px 20px #e6a56012}
+button.link{background:none;padding:7px 0;color:var(--teal);border:0;width:auto;font-size:14px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:4px}
+input::placeholder{color:#849fa4}
+label{display:block;font-size:14px;font-weight:600}label input,label select{margin-top:7px;font-size:16px;font-weight:400}
+.panel,dialog{background:#0c232c;border:1px solid var(--line);border-radius:18px;box-shadow:0 22px 90px #0004;overflow:hidden}
+.intro{display:grid;grid-template-columns:53% 47%;min-height:min(680px,83vh)}
+.scene{position:relative;isolation:isolate;overflow:hidden;min-height:570px;background:#0e2934}
+.scene svg{position:absolute;width:100%;height:100%;z-index:-1;inset:0}
+.title{position:absolute;top:8%;left:9%}.title p{font-family:Georgia,serif;font-size:19px;font-style:italic;color:#deebea;margin-top:10px}
+.details{position:absolute;bottom:5%;left:9%;color:#bed4d4;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.form,.pad{padding:clamp(22px,4.4vw,54px)}
+.form{align-self:center}
+.stack{display:grid;gap:18px}.stack>*{min-width:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+hr{border:0;border-top:1px solid var(--line);margin:3px 0;width:100%}
+.help{font-size:14px;color:var(--dim)}
+.info{background:#102e37;padding:14px 18px;border-radius:9px;border-left:3px solid var(--teal)}
+.info p{color:#e5f2ee}
+#alert:empty{display:none}#alert{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#fff0ce;color:#241e12;padding:14px 22px;z-index:6;box-shadow:0 8px 50px #0009;border-radius:10px;max-width:90%;width:max-content}
+dialog{color:var(--paper);width:min(530px,95%);padding:26px;max-height:85svh;overflow:auto}
+dialog::backdrop{background:#020d15bf;backdrop-filter:blur(5px)}
+dialog p b{color:var(--paper)}
+.board{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start}
+nav{margin-bottom:24px;flex-wrap:wrap}
+nav .serif{font-size:34px;letter-spacing:-1px}
+.card{padding:clamp(20px,3vw,32px)}
+.seat{padding:10px 0;border-bottom:1px solid #2a4650;gap:10px;font-size:15px;display:flex;align-items:center;overflow-wrap:anywhere}
+.seat:last-child{border:0}
+.avatar{display:grid;place-items:center;flex:none;border-radius:50%;width:35px;height:35px;color:var(--teal);background:#1a3b43;font-family:Georgia,serif;font-size:18px}
+.seat .help{margin-left:auto;text-align:right}.lost{opacity:.6}
+#clock{color:var(--gold);font-size:22px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.private{border-color:#806445;background:linear-gradient(130deg,#322d28,#10232a)}
+.log{max-height:240px;overflow:auto}.log p{font-size:15px;padding:8px 0;border-bottom:1px solid #25414b}.log p:first-child{color:var(--paper)}
+#actions button{font-size:14px;padding:10px 6px}
+#invite{font-size:13px}
+.sr{position:absolute;left:-10000px}
+@media(max-width:760px){
+main{width:min(95%,520px);padding:12px 0 30px}
+.intro,.board{grid-template-columns:1fr}
+.scene{min-height:260px;height:32svh;max-height:345px}
+.scene svg{height:165%;top:-48%;width:112%;left:0}
+.title{left:6%;top:13%}.title p{font-size:16px;max-width:160px}
+.title h1{font-size:clamp(43px,12vw,63px)}
+.details{font-size:10px;left:6%;bottom:6%}
+.form{padding:24px}.stack{gap:15px}
+nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
+}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="alert" role="status"></div>
+<dialog id="guide">
+<div class="stack">
+<div class="row"><h2>Field guide</h2><button class="link" id="dismiss">Close ×</button></div>
+<p><b>Keepers</b> win by voting the Wrecker off the island. <b>Saboteurs</b> win when they equal or outnumber the remaining keepers, or if the Wrecker survives the final ballot.</p>
+<p><b>Night</b> · Everyone secretly visits another living player. The Wrecker plants a permanent decoy on night one, then attacks each later night. A missed choice is assigned at random.</p>
+<p><b>Discussion</b> · Talk in person or on a call. You can bluff. Each survivor may nominate one other survivor and change their nomination until time runs out.</p>
+<p><b>Ballot</b> · Votes are secret. More than half of all survivors must back one nominee to send them ashore. Missing votes count as passes. With no nominations, night falls immediately after discussion.</p>
+<p><b>Lost at sea?</b> You may still talk. You can no longer act, nominate or vote. Roles are revealed at the end.</p>
+<hr>
+<p><b>Wrecker</b> · Picks a false suspect, then drowns a keeper each night unless stopped. <b>Forger</b> · Blocks a keeper’s action. Neither can target their own team.</p>
+<p><b>Compass</b> · Detects saboteurs and the decoy. <b>Lifeguard</b> · Protects someone from drowning. Lifeguards and Forgers must switch targets each night.</p>
+<p><b>Lookout</b> · Counts other visitors to someone. <b>Tracker</b> · Sees whom a player visited. <b>Signalman</b> · Checks whether a player visited a real saboteur. A jammed player still leaves tracks.</p>
+<p>One Wrecker. One Forger joins at seven players, a second at ten. The light lasts three, four or five days respectively. Practice players choose automatically and do not speak.</p>
+</div></dialog>
+<template id="coast">
+<div class="scene">
+<svg viewBox="0 0 540 660" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#071720"/><stop offset=".47" stop-color="#205263"/><stop offset=".76" stop-color="#c68164"/><stop offset="1" stop-color="#142e3b"/></linearGradient>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#356370"/><stop offset="1" stop-color="#061722"/></linearGradient>
+<linearGradient id="ray"><stop stop-color="#fff7c0" stop-opacity="0"/><stop offset="1" stop-color="#ffe0a1" stop-opacity=".83"/></linearGradient>
+<radialGradient id="aura"><stop stop-color="#ffe295"/><stop offset=".23" stop-color="#ffbf5e" stop-opacity=".6"/><stop offset="1" stop-color="#ffb456" stop-opacity="0"/></radialGradient>
+<pattern id="stars" width="157" height="127" patternUnits="userSpaceOnUse"><path d="M12 12h1M52 71h1M105 110h1M132 57h1M81 12h1M25 102h1" stroke="#c6ece9" stroke-width="1.6" opacity=".58"/></pattern>
+<pattern id="waves" width="127" height="34" patternUnits="userSpaceOnUse"><path d="M0 13h27m14 0h8M54 4h39M19 28h51m9 0h8m-4-10h32" stroke="#8ac3c7" opacity=".25" stroke-width="1.4"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h540v660H0z"/><path fill="url(#stars)" d="M0 0h540v355H0z"/>
+<circle cx="397" cy="305" r="111" fill="#f7cc94" opacity=".1"/>
+<circle cx="397" cy="305" r="95" fill="#ffd79e"/>
+<path d="M253 319l88-9 59 2 53-5 94 2v9l-86-3-114 5zM412 258l89-6 50-14v23zM-10 336l198-5-85 11z" fill="#71999a" opacity=".65"/>
+<path fill="#41616a" d="M0 395l37 8 29-9 119 57 47-10 65 55H0zM540 356l-45 7-70 69-80 41h195z"/>
+<path fill="#21414d" d="M0 402l50 19 19 36 50 7 24 19 66 15H0zM540 394l-36 4-59 41-20 51h115z"/>
+<path d="M0 484h540v176H0z" fill="url(#water)"/><path d="M0 484h540v176H0z" fill="url(#waves)"/>
+<path fill="#ffcf77" opacity=".6" d="M177 490h111l-53 4-65-1zM179 500h80l-60 4zM155 512h97l-48 3zM199 523h34l-68 4zM163 541h46l-19 2z"/>
+<path d="M363 307L-20 231v140z" fill="url(#ray)"/>
+<path d="M338 452l14-128h23l19 124z" fill="#f3c495"/>
+<path d="M370 324l21 128h-28V324z" fill="#663e38"/>
+<path d="M346 369l35-17 4 25-42 21z" fill="#9a4934"/>
+<path d="M365 359l16-7 4 25-20 10z" fill="#522f30"/>
+<path fill="#0b222c" d="M339 319h49l-10 10h-30zM347 297v-5l16-13 17 13v5zM362 269h2v18h-2zM349 297h29v21h-29zM353 412h7v13h-7zM352 348h5v12h-5zM393 415h45v32h-45zM383 415l31-22 31 22z"/>
+<path fill="#ffcb72" d="M352 298h20v18h-20zM403 423h6v10h-6zM416 423h6v10h-6z"/>
+<path d="M340 319v-9h47v9m-24-21v21" fill="none" stroke="#1c2e32" stroke-width="2"/>
+<circle cx="361" cy="307" r="68" fill="url(#aura)"/><circle cx="361" cy="307" r="8" fill="#fffad6"/>
+<path d="M137 523l36-32 28 2 40-37 27-2 31-21 74 2 67 4 49-16 69 2v139z" fill="#162f39"/>
+<path d="M142 521l62-26 57-30 52-28-27 46-46 14-28 25zM352 438l-30 32 55-21 52-6z" fill="#34515a"/>
+<path d="M40 672l39-63 51-34 73-13 24-28 55-11 58-53 42 6 33-21 51-5 74-40v262z" fill="#0a202b"/>
+<path d="M0 572l45 20 51-3 74 28 70-19 19-34 84-16 37-48 71 6 68-61 31 6v218H0z" fill="#061722"/>
+<path d="M118 392q10-2 15 5 6-10 19-10m21-19q7-3 13 3 5-8 14-7m-85 0q6-1 11 3 4-6 11-6" fill="none" stroke="#173742" stroke-width="3"/>
+</svg>
+<div class="title"><h1>Lastlight</h1><p>Someone wants the light to go out.</p></div>
+<div class="details">4–12 players &nbsp; • &nbsp; 15–30 minutes</div>
+</div>
+</template>
+<script>
+const $=id=>document.getElementById(id)
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const local=location.hostname==='127.0.0.1'
+const params=new URLSearchParams(location.hash.slice(1))
+const code=params.get('room')||'', beacon=params.get('beacon')||''
+const hostKey=local?params.get('host'):null
+const api=local?location.origin:'https://'+beacon+'.trycloudflare.com'
+const valid=/^[\w-]{12}$/.test(code)&&(local||/^[a-z0-9-]{4,100}$/.test(beacon))
+const storage='lastlight-v1:'+api+':'+code
+let key=sessionStorage.getItem(storage), view, invite, signature, offset=0, revealed=false, busy=false, warning
+function tell(s){$('alert').textContent=s;clearTimeout(warning);warning=setTimeout(()=>$('alert').textContent='',4500)}
+function guide(){$('guide').showModal()}
+$('dismiss').onclick=()=>$('guide').close()
+function intro(){
+  const form=valid?'<label>Your name<input id="name" required maxlength="20" autocomplete="off" placeholder="Enter a display name"></label>':
+  '<label>Invitation link<input type="url" required id="link" autocomplete="off" placeholder="Paste the link from your host"></label>'
+  $('app').innerHTML='<section class="intro panel">'+$('coast').innerHTML+
+  '<form id="join" class="form stack"><div class="kicker">'+(hostKey?'Host station':valid?'Invitation received':'A social deduction game')+'</div><h2>'+
+  (hostKey?'Gather your crew':'Join the watch')+'</h2><p>'+
+  (hostKey?'You can play too. The Storyteller will deal the roles and run each round.':valid?'Choose a name your crew will recognize. Keep this tab open during the game.':'A storm is closing in. Find the Wrecker before the lighthouse goes dark.')+'</p>'+
+  form+'<button class="primary" id="submit">'+(hostKey?'Open lobby':valid?'Join game':'Open invitation')+' &nbsp; →</button>'+
+  '<p class="help">'+(valid?'Talk in person or on a voice call.':'Joining friends? Ask the host for this game’s link. No account needed.')+'</p><hr><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
+  $('how').onclick=guide
+  $('try').onclick=practice
+  $('join').onsubmit=e=>{
+    e.preventDefault()
+    if(valid) return request('join',{name:$('name').value.trim(),hostKey})
+    try{
+      const u=new URL($('link').value.trim()), p=new URLSearchParams(u.hash.slice(1))
+      if(u.origin!==location.origin||!(/^[\w-]{12}$/.test(p.get('room')||''))||(!local&&!/^[a-z0-9-]{4,100}$/.test(p.get('beacon')||''))) throw Error()
+      location.hash=u.hash;location.reload()
+    }catch{tell('Use the full Lastlight invitation copied from the lobby.')}
+  }
+}
+function practice(){
+  $('join').innerHTML='<div class="kicker">Solo mystery · Night two</div><h2>One wet coat</h2><p>Otis is missing. The Wrecker had to visit him to drown him. You tracked Mara to his door. Finch, a trusted Lookout, saw just one other visitor there.</p><p>Gull claims the Compass marked him as a saboteur. But the Wrecker planted a false reading on night one. Who is the Wrecker?</p><div class="row"><button type="button" id="mara">Mara</button><button type="button" id="gull">Gull</button></div><p id="answer" aria-live="polite"></p><button type="button" class="link" id="back">← Back to the watch</button>'
+  $('mara').onclick=()=>$('answer').textContent='Correct. Only Mara visited Otis besides Finch. Gull’s reading could be the decoy.'
+  $('gull').onclick=()=>$('answer').textContent='The Compass can be fooled. Whose footprints did Finch see?'
+  $('back').onclick=intro
+}
+async function request(type,extra={}){
+  if(busy&&type==='poll')return
+  if(busy){setTimeout(()=>request(type,extra),180);return}
+  busy=true
+  try{
+    const r=await fetch(api+'/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,key,code,...extra}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7500)})
+    if(!r.headers.get('content-type')?.includes('json')) throw Error()
+    const d=await r.json()
+    if(!r.ok){
+      if(r.status===401){sessionStorage.removeItem(storage);key=null;view=null;signature=null;intro()}
+      tell(d.error||'Please try again.');return
+    }
+    key=d.key;sessionStorage.setItem(storage,key)
+    invite=d.invite
+    const {now,...state}=d.view
+    offset=now-Date.now()
+    const next=JSON.stringify([state,invite])
+    if(view?.turn!==state.turn) revealed=false
+    view=state
+    if(next!==signature){signature=next;render()}
+    if($('status'))$('status').textContent='Connected'
+  }catch{
+    if($('status'))$('status').textContent='Reconnecting…'
+    else tell('Cannot reach the Storyteller. Check your invite and the host PC.')
+  }finally{busy=false}
+}
+function act(type,target){request(type,{turn:view.turn,target})}
+const nameOf=id=>esc(view.players.find(p=>p.id===id)?.name||'Pass')
+function roster(){
+  return view.players.map(p=>'<div class="seat '+(p.alive?'':'lost')+'"><span class="avatar">'+esc([...p.name][0])+'</span><span>'+esc(p.name)+(p.id===view.me.id?' (you)':'')+'</span><span class="help">'+
+    (p.role||(!p.alive?'Lost':p.nominated?'→ '+nameOf(p.nominated):[p.host?'Host':'',p.bot?'Practice':''].filter(Boolean).join(' ')))+'</span>'+
+    (view.me.host&&!p.host&&view.phase==='Lobby'?'<button class="link" data-remove="'+p.id+'" aria-label="Remove '+esc(p.name)+'">×</button>':'')+'</div>').join('')
+}
+function lobby(){
+  const n=view.players.length
+  return '<div class="panel card stack"><div class="kicker">Lobby</div><h2>Gather the crew</h2><p>Find the Wrecker before the last drop of oil burns away. Keep a voice call open or sit together.</p>'+
+  (view.me.host?(invite?'<label>'+(invite.startsWith('http:')?'Local test · same PC only':'Player invitation')+'<input id="invite" readonly value="'+esc(invite)+'"></label><button id="copy">Copy player link</button>':'<p class="info">Connecting the remote invitation. You can practice while you wait.</p>')+
+  '<hr><button class="primary" data-do="start" '+(n<4?'disabled':'')+'>'+(n<4?'Need '+(4-n)+' more to begin':'Start game')+'</button><button data-do="bots" '+(n>=12?'disabled':'')+'>+ Add practice player</button>':'<p class="info">You’re in. The host will start when everyone is here.</p>')+'</div>'
+}
+function secret(){
+  const m=view.me
+  return '<div class="panel card stack private"><div class="row"><span class="kicker">Private · '+nameOf(m.id)+'</span><button class="link" id="flip">'+(revealed?'Hide':'Reveal role & clues')+'</button></div>'+
+    (revealed?'<h3>'+m.role+' · '+m.team+'</h3><p>'+m.ability+'</p>'+m.notes.map(x=>'<div class="help">'+esc(x)+'</div>').join(''):'<p>Your role and messages are hidden.</p>')+'</div>'
+}
+function play(){
+  const {me:m,phase,round,limit,events,flavor}=view
+  const night=phase==='Night', talk=phase==='Discussion', done=phase==='Finished'
+  const body=done?'':!m.alive?'<p>You’re out of play, but you can still talk to the crew.</p>':
+    m.choice&&!talk?'<div class="info">Choice locked. Waiting for the others.</div>':
+    '<label>'+(night?'Your secret visit':talk?'Nominate a suspect':'Your secret ballot')+
+    '<select id="target"><option value="">Select a player</option>'+
+    view.targets.map(id=>'<option value="'+id+'" '+(m.choice===id?'selected':'')+'>'+nameOf(id)+'</option>').join('')+
+    (phase==='Ballot'?'<option value="pass">Pass</option>':'')+'</select></label><button class="primary" id="commit">'+(talk?(m.choice?'Change nomination':'Nominate'):night?'Lock in visit':'Cast vote')+'</button>'
+  return '<div class="panel card stack"><div class="row"><span class="kicker">Storyteller · '+round+' of '+limit+'</span><time id="clock"></time></div><h2>'+(done?view.winner+' win':phase+' '+round)+'</h2>'+
+    '<div class="info"><p>'+esc(events[0])+'</p>'+(flavor?'<em>'+esc(flavor)+'</em>':'')+'</div>'+
+    (done?'': '<p>'+(night?'Check your private role before choosing. At the bell, missing visits are assigned randomly.':talk?'Compare your clues out loud. Public nominations can change until the bell.':'A nominee needs '+(Math.floor(view.players.filter(p=>p.alive).length/2)+1)+' votes. Missing ballots count as passes.')+'</p>')+body+
+    (!done&&m.host?'<div class="row" id="actions"><button data-do="extend">+1 minute</button><button id="skip">End phase early</button></div>':'')+
+    (done?'<p>See the crew list for the full reveal. Restart the host app for another game.</p>':'')+'</div>'
+}
+function render(){
+  const lobbyOpen=view.phase==='Lobby'
+  const old=$('target')?.value, oldTurn=$('panel')?.dataset.turn
+  $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help" id="status">Connected</span><button class="link" id="how">Field guide</button></nav>'+
+  '<div class="board" id="panel" data-turn="'+view.turn+'"><section class="stack">'+(lobbyOpen?lobby():secret()+play())+'</section>'+
+  '<section class="stack"><div class="panel card"><div class="row"><h3>The crew</h3><small>'+view.players.filter(p=>p.alive).length+(lobbyOpen?' / 12':' afloat')+'</small></div><br>'+roster()+'</div>'+
+  (!lobbyOpen?'<div class="panel card stack"><h3>Ship’s log</h3><div class="log">'+view.events.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div></div>':'')+'</section></div>'
+  if(old&&oldTurn===String(view.turn)&&$('target'))$('target').value=old
+  $('how').onclick=guide
+  if($('copy'))$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite);tell('Player link copied.')}catch{$('invite').select();tell('Press Ctrl+C to copy.')}}
+  if($('flip'))$('flip').onclick=()=>{revealed=!revealed;render()}
+  if($('commit'))$('commit').onclick=()=>$('target').value?act(view.phase==='Discussion'?'nominate':'choose',$('target').value):tell('Make a selection first.')
+  if($('skip'))$('skip').onclick=()=>{if(confirm('End this phase for everyone? Missing visits will be random and missing votes will pass.'))act('advance')}
+  document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>act(b.dataset.do))
+  document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>act('remove',b.dataset.remove))
+  clock()
+}
+function clock(){
+  if(!$('clock')||!view?.deadline)return
+  const t=Math.max(0,Math.ceil((view.deadline-Date.now()-offset)/1000))
+  $('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&revealed){revealed=false;render()}if(!document.hidden&&key)request('poll')})
+if(valid&&key)request('poll');else intro()
+setInterval(()=>{if(key&&valid&&!document.hidden)request('poll')},1500)
+setInterval(clock,300)
+</script>
+</body>
+</html>
