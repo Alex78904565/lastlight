@@ -68,6 +68,29 @@ main{width:min(95%,520px);padding:12px 0 30px}
 .form{padding:24px}.stack{gap:15px}
 nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 }
+#scriptSheet{width:min(930px,96%);max-height:92svh;padding:clamp(18px,3vw,36px)}
+#scriptSheet .row{flex-wrap:wrap}
+#scriptSheet h2{margin:6px 0 10px}
+#scriptSheet a{color:var(--teal);text-underline-offset:4px}
+#scriptSheet .groups{display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#scriptSheet .group:first-child{grid-column:1/-1}
+.group{padding:16px;background:#081c24;border-radius:10px}
+.group h3{color:#a8dfdd;font-size:21px;margin-bottom:10px}
+.group:nth-child(n+3) h3{color:#ffa994}
+.roleList{display:grid;gap:4px}
+.group:first-child .roleList{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:16px}
+.noteRow{display:flex;align-items:center;gap:6px;border-top:1px solid #223c45}
+.noteRow label{display:flex;align-items:center;flex:1;gap:9px;min-height:38px;cursor:pointer;font-size:15px}
+.noteRow input{width:16px;height:16px;accent-color:var(--gold);margin:0}
+.noteRow input:checked+span{text-decoration:line-through;color:var(--dim)}
+.noteRow a{padding:5px;text-decoration:none}
+#scriptSheet .download{background:var(--gold);color:#241d13;padding:11px 16px;border-radius:8px;font-weight:600;text-decoration:none}
+#openScript{font-size:15px;color:var(--gold);background:#132c32}
+@media(max-width:700px){
+ #scriptSheet .groups{grid-template-columns:1fr;gap:12px}
+ .group:first-child .roleList{grid-template-columns:1fr}
+ #scriptSheet h2{font-size:29px}
+}
 </style>
 </head>
 <body>
@@ -86,6 +109,17 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 <p><b>Compass</b> · Detects saboteurs and the decoy. <b>Lifeguard</b> · Protects someone from drowning. Lifeguards and Forgers must switch targets each night.</p>
 <p><b>Lookout</b> · Counts other visitors to someone. <b>Tracker</b> · Sees whom a player visited. <b>Signalman</b> · Checks whether a player visited a real saboteur. A jammed player still leaves tracks.</p>
 <p>One Wrecker. One Forger joins at seven players, a second at ten. The light lasts three, four or five days respectively. Practice players choose automatically and do not speak.</p>
+</div></dialog>
+<dialog id="scriptSheet" aria-labelledby="scriptTitle">
+<div class="stack">
+<div class="row"><small>Blood on the Clocktower · Custom script</small><button class="link" id="closeScript">Close ×</button></div>
+<div><h2 id="scriptTitle"></h2>
+<p>Keep a record of who nominated and who voted. Which stories still hold up after the Demon changes hands?</p></div>
+<div class="info help">Tabletop reference for your own game. Lastlight’s automated rooms use separate rules and roles.</div>
+<div class="row"><p class="help">Cross off suspects privately in this tab. ↗ opens the official wiki.</p><button class="link" id="resetMarks">Clear marks</button></div>
+<div class="groups" id="groups"></div>
+<p class="help"><b>Fang Gu + Scarlet Woman</b> · If a jump would create two Demons, the Scarlet Woman keeps her current character. <a href="https://wiki.bloodontheclocktower.com/Scarlet_Woman" target="_blank" rel="noopener noreferrer">Check the jinx ↗</a></p>
+<div class="row"><a class="download" id="downloadScript" download="The-Minutes-Are-Haunted.json">Download script JSON</a><a href="https://script.bloodontheclocktower.com/" target="_blank" rel="noopener noreferrer">Official Script Tool ↗</a></div>
 </div></dialog>
 <template id="coast">
 <div class="scene">
@@ -139,6 +173,65 @@ let key=sessionStorage.getItem(storage), view, invite, signature, offset=0, reve
 function tell(s){$('alert').textContent=s;clearTimeout(warning);warning=setTimeout(()=>$('alert').textContent='',4500)}
 function guide(){$('guide').showModal()}
 $('dismiss').onclick=()=>$('guide').close()
+// Import the same JSON on the PC and on Pages, without a second network request.
+const scriptSource=String.raw`[
+  {"id":"_meta","name":"The Minutes Are Haunted","author":"ChatGPT"},
+  {"id":"clockmaker"},
+  {"id":"librarian"},
+  {"id":"chef"},
+  {"id":"empath"},
+  {"id":"fortuneteller"},
+  {"id":"undertaker"},
+  {"id":"flowergirl"},
+  {"id":"towncrier"},
+  {"id":"oracle"},
+  {"id":"monk"},
+  {"id":"seamstress"},
+  {"id":"slayer"},
+  {"id":"virgin"},
+  {"id":"drunk"},
+  {"id":"recluse"},
+  {"id":"sweetheart"},
+  {"id":"barber"},
+  {"id":"witch"},
+  {"id":"spy"},
+  {"id":"cerenovus"},
+  {"id":"scarletwoman"},
+  {"id":"imp"},
+  {"id":"fanggu"},
+  {"id":"nodashii"},
+  {"id":"vigormortis"}
+]`
+const [scriptMeta,...characters]=JSON.parse(scriptSource)
+const specialNames={towncrier:'Town Crier',fortuneteller:'Fortune Teller',scarletwoman:'Scarlet Woman',nodashii:'No Dashii',fanggu:'Fang Gu'}
+const categories=[['Townsfolk',0,13],['Outsiders',13,17],['Minions',17,21],['Demons',21,25]]
+const marksKey='minutes-notes:'+(code||'tabletop')
+function openScript(){
+  const sheet=$('scriptSheet')
+  $('scriptTitle').textContent=scriptMeta.name
+  $('downloadScript').href='data:application/json;charset=utf-8,'+encodeURIComponent(scriptSource+'\n')
+  $('groups').innerHTML=categories.map(([label,start,end])=>{
+    const rows=characters.slice(start,end).map(({id})=>{
+      const name=specialNames[id]||id[0].toUpperCase()+id.slice(1)
+      const wiki='https://wiki.bloodontheclocktower.com/'+name.replaceAll(' ','_')
+      const checked=sessionStorage.getItem(marksKey+':'+id)?' checked':''
+      return '<div class="noteRow"><label><input type="checkbox" value="'+id+'"'+checked+'><span>'+name+'</span></label><a target="_blank" rel="noopener noreferrer" aria-label="'+name+' wiki" href="'+wiki+'">↗</a></div>'
+    }).join('')
+    return '<div class="group"><h3>'+label+' · '+(end-start)+'</h3><div class="roleList">'+rows+'</div></div>'
+  }).join('')
+  $('groups').onchange=({target})=>{
+    const k=marksKey+':'+target.value
+    if(target.checked)sessionStorage.setItem(k,'1')
+    else sessionStorage.removeItem(k)
+  }
+  $('resetMarks').onclick=()=>{
+    for(const {id} of characters)sessionStorage.removeItem(marksKey+':'+id)
+    document.querySelectorAll('#groups input').forEach(el=>el.checked=false)
+  }
+  if(!sheet.open)sheet.showModal()
+  sheet.scrollTop=0
+}
+$('closeScript').onclick=()=>$('scriptSheet').close()
 function intro(){
   const form=valid?'<label>Your name<input id="name" required maxlength="20" autocomplete="off" placeholder="Enter a display name"></label>':
   '<label>Invitation link<input type="url" required id="link" autocomplete="off" placeholder="Paste the link from your host"></label>'
@@ -147,7 +240,8 @@ function intro(){
   (hostKey?'Gather your crew':'Join the watch')+'</h2><p>'+
   (hostKey?'You can play too. The Storyteller will deal the roles and run each round.':valid?'Choose a name your crew will recognize. Keep this tab open during the game.':'A storm is closing in. Find the Wrecker before the lighthouse goes dark.')+'</p>'+
   form+'<button class="primary" id="submit">'+(hostKey?'Open lobby':valid?'Join game':'Open invitation')+' &nbsp; →</button>'+
-  '<p class="help">'+(valid?'Talk in person or on a voice call.':'Joining friends? Ask the host for this game’s link. No account needed.')+'</p><hr><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
+  '<p class="help">'+(valid?'Talk in person or on a voice call.':'Joining friends? Ask the host for this game’s link. No account needed.')+'</p><hr><button type="button" id="openScript">Blood on the Clocktower · Script</button><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
+  $('openScript').onclick=openScript
   $('how').onclick=guide
   $('try').onclick=practice
   $('join').onsubmit=e=>{
@@ -228,11 +322,12 @@ function play(){
 function render(){
   const lobbyOpen=view.phase==='Lobby'
   const old=$('target')?.value, oldTurn=$('panel')?.dataset.turn
-  $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help" id="status">Connected</span><button class="link" id="how">Field guide</button></nav>'+
+  $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help" id="status">Connected</span><button class="link" id="openScript">Clocktower script</button><button class="link" id="how">Field guide</button></nav>'+
   '<div class="board" id="panel" data-turn="'+view.turn+'"><section class="stack">'+(lobbyOpen?lobby():secret()+play())+'</section>'+
   '<section class="stack"><div class="panel card"><div class="row"><h3>The crew</h3><small>'+view.players.filter(p=>p.alive).length+(lobbyOpen?' / 12':' afloat')+'</small></div><br>'+roster()+'</div>'+
   (!lobbyOpen?'<div class="panel card stack"><h3>Ship’s log</h3><div class="log">'+view.events.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div></div>':'')+'</section></div>'
   if(old&&oldTurn===String(view.turn)&&$('target'))$('target').value=old
+  $('openScript').onclick=openScript
   $('how').onclick=guide
   if($('copy'))$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(invite);tell('Player link copied.')}catch{$('invite').select();tell('Press Ctrl+C to copy.')}}
   if($('flip'))$('flip').onclick=()=>{revealed=!revealed;render()}
@@ -249,6 +344,8 @@ function clock(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&revealed){revealed=false;render()}if(!document.hidden&&key)request('poll')})
 if(valid&&key)request('poll');else intro()
+if(location.hash==='#script')openScript()
+window.addEventListener('hashchange',()=>{if(location.hash==='#script')openScript()})
 setInterval(()=>{if(key&&valid&&!document.hidden)request('poll')},1500)
 setInterval(clock,300)
 </script>
