@@ -138,6 +138,14 @@ textarea{font:inherit;resize:vertical;min-height:78px;width:100%;color:var(--pap
 <body>
 <main id="app"></main>
 <div id="alert" role="status"></div>
+<dialog id="myRole" aria-labelledby="myRoleTitle">
+  <div class="stack">
+    <small>For your eyes only</small>
+    <h2 id="myRoleTitle"></h2>
+    <p id="myGroup"></p>
+    <button class="primary" id="hideRole">Hide role</button>
+  </div>
+</dialog>
 <dialog id="guide">
 <div class="stack">
 <div class="row"><h2>Field guide</h2><button class="link" id="dismiss">Close ×</button></div>
@@ -400,11 +408,34 @@ function tablePhase(){
   try{const saved=sessionStorage.getItem(cache);if(valid.test(saved))return saved}catch{}
   return 'SETUP'
 }
+function privateRole(){
+  const cache=storage+':card:'+view.me.id
+  for(const m of [...view.messages].reverse()){
+    if(m.from!=='storyteller'||m.to!==view.me.id)continue
+    const match=/^Your character is ([^()\r\n]{1,50}) \(([^()\r\n]{1,40})\)\./.exec(m.text)
+    if(!match)continue
+    const card=match.slice(1)
+    try{sessionStorage.setItem(cache,JSON.stringify(card))}catch{}
+    return card
+  }
+  try{const card=JSON.parse(sessionStorage.getItem(cache));if(Array.isArray(card)&&card.length===2)return card}catch{}
+}
+function concealCard(){
+  if($('myRole').open)$('myRole').close()
+  $('myRoleTitle').textContent=$('myGroup').textContent=''
+}
+$('hideRole').onclick=concealCard
+$('myRole').onclose=()=>{$('myRoleTitle').textContent=$('myGroup').textContent=''}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)concealCard()})
+window.addEventListener('pagehide',concealCard)
 function renderChat(){
   const me=view.me,closed=view.phase==='Closed'
   const phase=tablePhase()
+  const card=privateRole()
+  if(closed||!card||($('myRole').open&&$('myRoleTitle').textContent!==card[0]))concealCard()
   const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
-  const feed=view.messages.map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
+  const feed=view.messages.map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
+    ?{...m,text:'Your private character card is ready. Tap “Show my role” above.'}:m).map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
   const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
   const editing=document.activeElement?.id==='draft',caret=$('draft')?.selectionStart
   const last=$('feed'),bottom=!last||last.scrollHeight-last.clientHeight-last.scrollTop<45,scroll=last?.scrollTop||0
@@ -417,11 +448,17 @@ function renderChat(){
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
     '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(scriptMeta.name)+'</h2>'+
     '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Phase</small><strong>'+phase+'</strong></div>'+
+    (card&&!closed?'<button id="showRole" aria-haspopup="dialog">Show my role</button>':'')+
     '<div class="chatlog" id="feed" aria-live="polite">'+(feed||'<p>The table is open. Messages wait here until the host connects the Storyteller.</p>')+'</div>'+
     (closed?'<p>This conversation has ended.</p>':view.waiting?'<p class="help">Message saved to the PC. Waiting for ChatGPT to read it.</p>':'')+form+
     '<p class="help">Private messages are visible to the recipient, the host PC and the shared ChatGPT conversation. The Storyteller and bot seats are voiced in that same chat.</p></section>'+
     '<section class="stack">'+hostCard+'<div class="panel card"><h3>At the table</h3>'+roster()+'</div></section></div>'
   $('openScript').onclick=openScript
+  if(card&&!closed)$('showRole').onclick=()=>{
+    $('myRoleTitle').textContent=card[0]
+    $('myGroup').textContent=card[1]
+    $('myRole').showModal()
+  }
   if($('feed'))$('feed').scrollTop=bottom?$('feed').scrollHeight:scroll
   if($('promptCopy'))$('promptCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);tell('Chat prompt copied.')}catch{$('prompt').select();tell('Press Ctrl+C to copy.')}}
   if($('closeTable'))$('closeTable').onclick=()=>{if(confirm('Close the session for everyone?'))act('finish')}
