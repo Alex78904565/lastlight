@@ -97,6 +97,17 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 .entry.narration{border-color:var(--gold);background:#322d28}
 .phaseBar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#102d33;color:var(--teal)}
 .phaseBar strong{font-size:15px;letter-spacing:.08em}
+.chatTools{display:flex;gap:8px;flex-wrap:wrap}
+.chatTools button{width:auto;flex:1;padding:9px 10px;font-size:14px}
+.voteBox{border:1px solid #806445;background:#302b25;padding:12px;border-radius:10px;display:grid;gap:8px}
+.voteBox .row button{padding:10px}
+.voteBox .yes{background:#365745;border-color:#6b9d83}
+.voteBox .no{background:#533737;border-color:#946767}
+.seat button.whisperSeat{width:auto;padding:6px 9px;font-size:12px;flex:none}
+.seat .deadLabel{color:#f4a794}
+.chatFilter{display:flex;gap:6px;align-items:center}
+.chatFilter button{font-size:13px;padding:7px 8px;flex:1}
+.chatFilter button[aria-pressed=true]{background:#3a6066;border-color:var(--teal)}
 .phaseBar[data-period="NIGHT"]{color:#dbd7ff;background:#242541;border-color:#545683}
 .phaseBar[data-period="MORNING"],.phaseBar[data-period="DAY"]{color:var(--gold);background:#322d28;border-color:#795937}
 .entry p{color:var(--paper);white-space:pre-wrap}
@@ -143,6 +154,7 @@ textarea{font:inherit;resize:vertical;min-height:78px;width:100%;color:var(--pap
     <small>For your eyes only</small>
     <h2 id="myRoleTitle"></h2>
     <p id="myGroup"></p>
+    <p id="myAbility"></p>
     <button class="primary" id="hideRole">Hide role</button>
   </div>
 </dialog>
@@ -272,7 +284,8 @@ const scriptSource=String.raw`[
 const [scriptMeta,...characters]=JSON.parse(scriptSource)
 const specialNames={towncrier:'Town Crier',fortuneteller:'Fortune Teller',scarletwoman:'Scarlet Woman',nodashii:'No Dashii',fanggu:'Fang Gu'}
 const categories=[['Townsfolk',0,13],['Outsiders',13,17],['Minions',17,21],['Demons',21,25]]
-const marksKey='minutes-notes:'+(code||'tabletop')
+const marksBase='minutes-notes:'+(code||'tabletop')
+let marksKey=marksBase,chatRound=0,chatFilter='all',roundMessages=[],tableInfo=null
 function openScript(){
   const sheet=$('scriptSheet')
   $('scriptTitle').textContent=scriptMeta.name
@@ -396,9 +409,9 @@ function chatStatus(){
 }
 function tablePhase(){
   if(view.phase==='Closed')return 'CLOSED'
-  const cache=storage+':phase'
+  const cache=storage+':phase:'+chatRound
   const valid=/^(SETUP|NIGHT|MORNING|DAY|DISCUSSION|VOTING|DUSK|PAUSED|FINALE)(?: [1-9]\d{0,2})?$/
-  for(const m of [...view.messages].reverse()){
+  for(const m of [...roundMessages].reverse()){
     if(m.from!=='storyteller'||m.to!=='table')continue
     const tag=m.text.split(' · ')[0]
     if(!valid.test(tag))continue
@@ -409,36 +422,77 @@ function tablePhase(){
   return 'SETUP'
 }
 function privateRole(){
-  const cache=storage+':card:'+view.me.id
-  for(const m of [...view.messages].reverse()){
+  const cache=storage+':card:'+view.me.id+':'+chatRound
+  for(const m of [...roundMessages].reverse()){
     if(m.from!=='storyteller'||m.to!==view.me.id)continue
     const match=/^Your character is ([^()\r\n]{1,50}) \(([^()\r\n]{1,40})\)\./.exec(m.text)
     if(!match)continue
-    const card=match.slice(1)
+    const card=[...match.slice(1),m.text.match(/\nAbility: ([\s\S]{1,950})$/)?.[1]||'']
     try{sessionStorage.setItem(cache,JSON.stringify(card))}catch{}
     return card
   }
-  try{const card=JSON.parse(sessionStorage.getItem(cache));if(Array.isArray(card)&&card.length===2)return card}catch{}
+  try{const card=JSON.parse(sessionStorage.getItem(cache));if(Array.isArray(card)&&card.length>=2)return card}catch{}
 }
 function concealCard(){
   if($('myRole').open)$('myRole').close()
-  $('myRoleTitle').textContent=$('myGroup').textContent=''
+  $('myRoleTitle').textContent=$('myGroup').textContent=$('myAbility').textContent=''
 }
 $('hideRole').onclick=concealCard
-$('myRole').onclose=()=>{$('myRoleTitle').textContent=$('myGroup').textContent=''}
+$('myRole').onclose=()=>{$('myRoleTitle').textContent=$('myGroup').textContent=$('myAbility').textContent=''}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)concealCard()})
 window.addEventListener('pagehide',concealCard)
+function syncRound(){
+  let start=-1,round=1
+  try{round=Number(sessionStorage.getItem(storage+':round'))||1}catch{}
+  for(let i=0;i<view.messages.length;i++){
+    const m=view.messages[i],match=m.from==='storyteller'&&m.to==='table'&&/^ROUND ([1-9]\d{0,4}) · /.exec(m.text)
+    if(match&&Number(match[1])>=round){round=Number(match[1]);start=i}
+  }
+  const changed=chatRound!==round
+  if(changed){
+    chatRound=round;chatFilter='all';marksKey=marksBase+':'+round
+    concealCard()
+    if($('scriptSheet').open)$('scriptSheet').close()
+    if($('draft'))$('draft').value=''
+    if($('recipient'))$('recipient').value='storyteller'
+    try{sessionStorage.setItem(storage+':round',String(round))}catch{}
+  }
+  roundMessages=view.messages.slice(start>=0?start:0)
+  tableInfo=null
+  const cache=storage+':tableInfo:'+round
+  const ids=new Set(view.players.map(p=>p.id))
+  function check(s){
+    if(!s||s.round!==round||!Array.isArray(s.living)||!s.living.every(id=>ids.has(id)))return false
+    if(s.ballot!==null&&(!s.ballot||typeof s.ballot.id!=='string'||!ids.has(s.ballot.target)||!Array.isArray(s.ballot.eligible)||!s.ballot.eligible.every(id=>ids.has(id))))return false
+    return true
+  }
+  for(const m of [...roundMessages].reverse()){
+    if(m.from!=='storyteller'||m.to!=='table'||!m.text.startsWith('TABLE STATE · '))continue
+    try{const s=JSON.parse(m.text.slice('TABLE STATE · '.length));if(check(s)){tableInfo=s;sessionStorage.setItem(cache,JSON.stringify(s));break}}catch{}
+  }
+  if(!tableInfo)try{const s=JSON.parse(sessionStorage.getItem(cache));if(check(s))tableInfo=s}catch{}
+  return changed
+}
+function chatRoster(){
+  const living=tableInfo?.living
+  return view.players.map((p,i)=>'<div class="seat '+(living&&!living.includes(p.id)?'lost':'')+'"><span class="avatar">'+(i+1)+'</span><span>'+esc(p.name)+(p.id===view.me.id?' (you)':'')+'</span><span class="help">'+
+    (living?(living.includes(p.id)?'Alive':'<span class="deadLabel">Dead</span>'):(p.bot?'Bot':p.host?'Host':''))+'</span>'+
+    (p.id!==view.me.id&&view.phase!=='Closed'?'<button class="whisperSeat" data-whisper="'+p.id+'">Whisper</button>':'')+'</div>').join('')
+}
 function renderChat(){
   const me=view.me,closed=view.phase==='Closed'
+  const reset=syncRound()
   const phase=tablePhase()
   const card=privateRole()
   if(closed||!card||($('myRole').open&&$('myRoleTitle').textContent!==card[0]))concealCard()
   const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
-  const feed=view.messages.map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
+  const feed=roundMessages.filter(m=>!(m.from==='storyteller'&&m.to==='table'&&m.text.startsWith('TABLE STATE · '))).filter(m=>chatFilter==='all'||(chatFilter==='public'?m.to==='table':m.to!=='table')).map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
     ?{...m,text:'Your private character card is ready. Tap “Show my role” above.'}:m).map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
   const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
   const editing=document.activeElement?.id==='draft',caret=$('draft')?.selectionStart
-  const last=$('feed'),bottom=!last||last.scrollHeight-last.clientHeight-last.scrollTop<45,scroll=last?.scrollTop||0
+  const last=$('feed'),bottom=reset||!last||last.scrollHeight-last.clientHeight-last.scrollTop<45,scroll=last?.scrollTop||0
+  const ballot=tableInfo?.ballot
+  const voteBox=!closed&&ballot&&ballot.eligible.includes(me.id)&&phase.startsWith('VOTING')?'<div class="voteBox"><strong>Vote on '+nameOf(ballot.target)+'</strong><p class="help">Your vote includes the nominee and ballot number.</p><div class="row"><button class="yes" id="voteYes">YES</button><button class="no" id="voteNo">NO</button></div></div>':''
   const people=view.players.filter(p=>p.id!==me.id).map(p=>'<option value="'+p.id+'">'+esc(p.name)+(p.bot?' · Bot':'')+'</option>').join('')
   const form=closed?'':('<form class="stack" id="sendForm"><label>Send to<select id="recipient"><option value="storyteller">Storyteller · Private</option><option value="table">Everyone</option>'+people+'</select></label>'+
     '<textarea id="draft" maxlength="600" required aria-label="Message" placeholder="Ask a question, make a choice or talk to the group…"></textarea>'+
@@ -447,19 +501,29 @@ function renderChat(){
     '<input readonly aria-label="ChatGPT prompt" id="prompt" value="Join Lastlight session '+esc(view.session)+' as Storyteller and voice the bot seats. Read Relay-Guide.md and keep listening while we play."><button id="promptCopy">Copy chat prompt</button><button class="link" id="closeTable">End session</button></section>':''
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
     '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(scriptMeta.name)+'</h2>'+
-    '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Phase</small><strong>'+phase+'</strong></div>'+
+    '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Game '+chatRound+'</small><strong>'+phase+'</strong></div>'+
     (card&&!closed?'<button id="showRole" aria-haspopup="dialog">Show my role</button>':'')+
+    voteBox+
+    '<div class="chatFilter">'+[['all','All'],['public','Town'],['private','Private']].map(([id,label])=>'<button data-filter="'+id+'" aria-pressed="'+(chatFilter===id)+'">'+label+'</button>').join('')+'</div>'+
     '<div class="chatlog" id="feed" aria-live="polite">'+(feed||'<p>The table is open. Messages wait here until the host connects the Storyteller.</p>')+'</div>'+
     (closed?'<p>This conversation has ended.</p>':view.waiting?'<p class="help">Message saved to the PC. Waiting for ChatGPT to read it.</p>':'')+form+
     '<p class="help">Private messages are visible to the recipient, the host PC and the shared ChatGPT conversation. The Storyteller and bot seats are voiced in that same chat.</p></section>'+
-    '<section class="stack">'+hostCard+'<div class="panel card"><h3>At the table</h3>'+roster()+'</div></section></div>'
+    '<section class="stack"><div class="panel card"><h3>At the table</h3><p class="help">'+(tableInfo?tableInfo.living.length+' alive · ':'')+'Clockwise, top to bottom</p>'+chatRoster()+'</div>'+hostCard+'</section></div>'
   $('openScript').onclick=openScript
   if(card&&!closed)$('showRole').onclick=()=>{
     $('myRoleTitle').textContent=card[0]
     $('myGroup').textContent=card[1]
+    $('myAbility').textContent=card[2]||''
     $('myRole').showModal()
   }
   if($('feed'))$('feed').scrollTop=bottom?$('feed').scrollHeight:scroll
+  document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{chatFilter=b.dataset.filter;renderChat();$('feed').scrollTop=$('feed').scrollHeight})
+  document.querySelectorAll('[data-whisper]').forEach(b=>b.onclick=()=>{if(!closed){$('recipient').value=b.dataset.whisper;$('draft').focus()}})
+  async function castVote(yes){
+    if(busy||!ballot||tableInfo?.ballot?.id!==ballot.id)return
+    await request('send',{turn:view.turn,target:'table',message:(yes?'YES':'NO')+' on '+view.players.find(p=>p.id===ballot.target).name+' [ballot '+ballot.id+']'})
+  }
+  if(voteBox){$('voteYes').onclick=()=>castVote(true);$('voteNo').onclick=()=>castVote(false)}
   if($('promptCopy'))$('promptCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);tell('Chat prompt copied.')}catch{$('prompt').select();tell('Press Ctrl+C to copy.')}}
   if($('closeTable'))$('closeTable').onclick=()=>{if(confirm('Close the session for everyone?'))act('finish')}
   if(!closed){
