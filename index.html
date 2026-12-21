@@ -91,6 +91,17 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
  .group:first-child .roleList{grid-template-columns:1fr}
  #scriptSheet h2{font-size:29px}
 }
+.chatlog{overflow:auto;max-height:54svh;min-height:180px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.entry{border-left:2px solid var(--teal);padding:8px 12px;background:#102d37;border-radius:4px}
+.entry.whisper{border-color:#c59cd5;background:#262436}
+.entry.narration{border-color:var(--gold);background:#322d28}
+.entry p{color:var(--paper);white-space:pre-wrap}
+.chatlog small{letter-spacing:.06em;font-size:11px}
+textarea{font:inherit;resize:vertical;min-height:78px;width:100%;color:var(--paper);background:#081c24;border:1px solid var(--line);border-radius:8px;padding:12px}
+.on{color:var(--teal)}
+#panel.chat{grid-template-columns:1.6fr 1fr}
+#panel.chat>*{min-width:0}
+@media(max-width:760px){#panel.chat{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -115,7 +126,7 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 <div class="row"><small>Blood on the Clocktower · Custom script</small><button class="link" id="closeScript">Close ×</button></div>
 <div><h2 id="scriptTitle"></h2>
 <p>Keep a record of who nominated and who voted. Which stories still hold up after the Demon changes hands?</p></div>
-<div class="info help">Tabletop reference for your own game. Lastlight’s automated rooms use separate rules and roles.</div>
+<div class="info help">A reference for your online table. Open a ChatGPT table from the PC lobby to talk to the Storyteller and bots. The separate Lastlight practice game uses its own roles.</div>
 <div class="row"><p class="help">Cross off suspects privately in this tab. ↗ opens the official wiki.</p><button class="link" id="resetMarks">Clear marks</button></div>
 <div class="groups" id="groups"></div>
 <p class="help"><b>Fang Gu + Scarlet Woman</b> · If a jump would create two Demons, the Scarlet Woman keeps her current character. <a href="https://wiki.bloodontheclocktower.com/Scarlet_Woman" target="_blank" rel="noopener noreferrer">Check the jinx ↗</a></p>
@@ -238,7 +249,7 @@ function intro(){
   $('app').innerHTML='<section class="intro panel">'+$('coast').innerHTML+
   '<form id="join" class="form stack"><div class="kicker">'+(hostKey?'Host station':valid?'Invitation received':'A social deduction game')+'</div><h2>'+
   (hostKey?'Gather your crew':'Join the watch')+'</h2><p>'+
-  (hostKey?'You can play too. The Storyteller will deal the roles and run each round.':valid?'Choose a name your crew will recognize. Keep this tab open during the game.':'A storm is closing in. Find the Wrecker before the lighthouse goes dark.')+'</p>'+
+  (hostKey?'Invite players, add bot seats and open a table for your active ChatGPT conversation.':valid?'Choose a nickname and keep this tab open. At a ChatGPT table, messages go to the host PC and the host’s ChatGPT conversation.':'Bring your group to a ChatGPT table. The host runs the connection on their PC. You can also explore the script without a room.')+'</p>'+
   form+'<button class="primary" id="submit">'+(hostKey?'Open lobby':valid?'Join game':'Open invitation')+' &nbsp; →</button>'+
   '<p class="help">'+(valid?'Talk in person or on a voice call.':'Joining friends? Ask the host for this game’s link. No account needed.')+'</p><hr><button type="button" id="openScript">Blood on the Clocktower · Script</button><div class="row"><button type="button" class="link" id="how">How to play</button><button class="link" type="button" id="try">Try a mystery →</button></div></form></section>'
   $('openScript').onclick=openScript
@@ -262,7 +273,7 @@ function practice(){
 }
 async function request(type,extra={}){
   if(busy&&type==='poll')return
-  if(busy){setTimeout(()=>request(type,extra),180);return}
+  if(busy){return new Promise(resolve=>setTimeout(()=>resolve(request(type,extra)),180))}
   busy=true
   try{
     const r=await fetch(api+'/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,key,code,...extra}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7500)})
@@ -280,7 +291,8 @@ async function request(type,extra={}){
     if(view?.turn!==state.turn) revealed=false
     view=state
     if(next!==signature){signature=next;render()}
-    if($('status'))$('status').textContent='Connected'
+    if($('status'))$('status').textContent=view.chat?chatStatus():'Connected'
+    if(type==='send'&&$('draft')?.value===extra.message)$('draft').value=''
   }catch{
     if($('status'))$('status').textContent='Reconnecting…'
     else tell('Cannot reach the Storyteller. Check your invite and the host PC.')
@@ -289,15 +301,15 @@ async function request(type,extra={}){
 function act(type,target){request(type,{turn:view.turn,target})}
 const nameOf=id=>esc(view.players.find(p=>p.id===id)?.name||'Pass')
 function roster(){
-  return view.players.map(p=>'<div class="seat '+(p.alive?'':'lost')+'"><span class="avatar">'+esc([...p.name][0])+'</span><span>'+esc(p.name)+(p.id===view.me.id?' (you)':'')+'</span><span class="help">'+
-    (p.role||(!p.alive?'Lost':p.nominated?'→ '+nameOf(p.nominated):[p.host?'Host':'',p.bot?'Practice':''].filter(Boolean).join(' ')))+'</span>'+
+  return view.players.map(p=>'<div class="seat '+(p.alive!==false?'':'lost')+'"><span class="avatar">'+esc([...p.name][0])+'</span><span>'+esc(p.name)+(p.id===view.me.id?' (you)':'')+'</span><span class="help">'+
+    (p.role||(p.alive===false?'Lost':p.nominated?'→ '+nameOf(p.nominated):[p.host?'Host':'',p.bot?'Bot':''].filter(Boolean).join(' ')))+'</span>'+
     (view.me.host&&!p.host&&view.phase==='Lobby'?'<button class="link" data-remove="'+p.id+'" aria-label="Remove '+esc(p.name)+'">×</button>':'')+'</div>').join('')
 }
 function lobby(){
   const n=view.players.length
-  return '<div class="panel card stack"><div class="kicker">Lobby</div><h2>Gather the crew</h2><p>Find the Wrecker before the last drop of oil burns away. Keep a voice call open or sit together.</p>'+
+  return '<div class="panel card stack"><div class="kicker">Lobby</div><h2>Gather the crew</h2><p>Add bot seats or invite friends before opening the table. At a ChatGPT table, the Storyteller and all bots share one conversation.</p><p class="help">Messages are saved on the host PC. Private messages are hidden from other players’ screens, but the host computer and ChatGPT can read them. Use nicknames.</p>'+
   (view.me.host?(invite?'<label>'+(invite.startsWith('http:')?'Local test · same PC only':'Player invitation')+'<input id="invite" readonly value="'+esc(invite)+'"></label><button id="copy">Copy player link</button>':'<p class="info">Connecting the remote invitation. You can practice while you wait.</p>')+
-  '<hr><button class="primary" data-do="start" '+(n<4?'disabled':'')+'>'+(n<4?'Need '+(4-n)+' more to begin':'Start game')+'</button><button data-do="bots" '+(n>=12?'disabled':'')+'>+ Add practice player</button>':'<p class="info">You’re in. The host will start when everyone is here.</p>')+'</div>'
+  '<button data-do="bots" '+(n>=12?'disabled':'')+'>+ Add bot</button><button class="primary" data-do="table">Open ChatGPT table</button><p class="help">Requires the updated PC host and an active ChatGPT turn. You’ll get a session ID to send in this project.</p><hr><button data-do="start" '+(n<4?'disabled':'')+'>Lastlight practice '+(n<4?'· Need '+(4-n)+' more':'· Start game')+'</button>':'<p class="info">You’re in. The host will start when everyone is here.</p>')+'</div>'
 }
 function secret(){
   const m=view.me
@@ -319,7 +331,48 @@ function play(){
     (!done&&m.host?'<div class="row" id="actions"><button data-do="extend">+1 minute</button><button id="skip">End phase early</button></div>':'')+
     (done?'<p>See the crew list for the full reveal. Restart the host app for another game.</p>':'')+'</div>'
 }
+function chatStatus(){
+  return view.phase==='Closed'?'Session closed':view.online?'Listener recently active':'Waiting for ChatGPT'
+}
+function renderChat(){
+  const me=view.me,closed=view.phase==='Closed'
+  const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
+  const feed=view.messages.map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
+  const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
+  const editing=document.activeElement?.id==='draft',caret=$('draft')?.selectionStart
+  const last=$('feed'),bottom=!last||last.scrollHeight-last.clientHeight-last.scrollTop<45,scroll=last?.scrollTop||0
+  const people=view.players.filter(p=>p.id!==me.id).map(p=>'<option value="'+p.id+'">'+esc(p.name)+(p.bot?' · Bot':'')+'</option>').join('')
+  const form=closed?'':('<form class="stack" id="sendForm"><label>Send to<select id="recipient"><option value="storyteller">Storyteller · Private</option><option value="table">Everyone</option>'+people+'</select></label>'+
+    '<textarea id="draft" maxlength="600" required aria-label="Message" placeholder="Ask a question, make a choice or talk to the group…"></textarea>'+
+    '<button class="primary" id="send">Send message</button></form>')
+  const hostCard=me.host&&!closed?'<section class="panel card stack"><small>Host · '+esc(view.session)+'</small><h3>Connect this chat</h3><p class="help">Send the line below in the ChatGPT project on the host PC. If listening stops, send it again. You do not need an API key.</p>'+
+    '<input readonly aria-label="ChatGPT prompt" id="prompt" value="Join Lastlight session '+esc(view.session)+' as Storyteller and voice the bot seats. Read Relay-Guide.md and keep listening while we play."><button id="promptCopy">Copy chat prompt</button><button class="link" id="closeTable">End session</button></section>':''
+  $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
+    '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(scriptMeta.name)+'</h2>'+
+    '<div class="chatlog" id="feed" aria-live="polite">'+(feed||'<p>The table is open. Messages wait here until the host connects the Storyteller.</p>')+'</div>'+
+    (closed?'<p>This conversation has ended.</p>':view.waiting?'<p class="help">Message saved to the PC. Waiting for ChatGPT to read it.</p>':'')+form+
+    '<p class="help">Private messages are visible to the recipient, the host PC and the shared ChatGPT conversation. The Storyteller and bot seats are voiced in that same chat.</p></section>'+
+    '<section class="stack">'+hostCard+'<div class="panel card"><h3>At the table</h3>'+roster()+'</div></section></div>'
+  $('openScript').onclick=openScript
+  if($('feed'))$('feed').scrollTop=bottom?$('feed').scrollHeight:scroll
+  if($('promptCopy'))$('promptCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);tell('Chat prompt copied.')}catch{$('prompt').select();tell('Press Ctrl+C to copy.')}}
+  if($('closeTable'))$('closeTable').onclick=()=>{if(confirm('Close the session for everyone?'))act('finish')}
+  if(!closed){
+    $('recipient').value=target
+    $('draft').value=draft
+    if(editing){$('draft').focus({preventScroll:true});$('draft').setSelectionRange(caret,caret)}
+    $('sendForm').onsubmit=async e=>{
+      e.preventDefault()
+      const message=$('draft').value
+      if(!message.trim()||$('send').disabled)return
+      $('send').disabled=true
+      await request('send',{message,target:$('recipient').value,turn:view.turn})
+      if($('send'))$('send').disabled=false
+    }
+  }
+}
 function render(){
+  if(view.chat)return renderChat()
   const lobbyOpen=view.phase==='Lobby'
   const old=$('target')?.value, oldTurn=$('panel')?.dataset.turn
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help" id="status">Connected</span><button class="link" id="openScript">Clocktower script</button><button class="link" id="how">Field guide</button></nav>'+
