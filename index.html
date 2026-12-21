@@ -97,6 +97,13 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 .entry.narration{border-color:var(--gold);background:#322d28}
 .phaseBar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#102d33;color:var(--teal)}
 .phaseBar strong{font-size:15px;letter-spacing:.08em}
+.phaseClock{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:9px 12px;border-radius:10px;background:#162f38;border:1px solid #385763;color:var(--paper)}
+.phaseClock time{font-variant-numeric:tabular-nums;font-size:24px;font-weight:800;line-height:1.15;color:var(--gold)}
+.phaseClock .clockTrack{height:6px;grid-column:1/-1;overflow:hidden;background:#091c25;border-radius:8px}
+.phaseClock .clockFill{height:100%;width:100%;background:var(--teal);border-radius:8px;transition:width .3s linear}
+.phaseClock[data-low="true"]{border-color:#e1a66e}.phaseClock[data-low="true"] .clockFill{background:#e1a66e}
+.phaseClock[data-finished="true"] time{font-size:14px;color:var(--paper)}
+.voteBox .chosen{border:2px solid var(--gold)}.voteBox button:disabled{opacity:.5}
 .chatTools{display:flex;gap:8px;flex-wrap:wrap}
 .chatTools button{width:auto;flex:1;padding:9px 10px;font-size:14px}
 .voteBox{border:1px solid #806445;background:#302b25;padding:12px;border-radius:10px;display:grid;gap:8px}
@@ -285,7 +292,7 @@ const [scriptMeta,...characters]=JSON.parse(scriptSource)
 const specialNames={towncrier:'Town Crier',fortuneteller:'Fortune Teller',scarletwoman:'Scarlet Woman',nodashii:'No Dashii',fanggu:'Fang Gu'}
 const categories=[['Townsfolk',0,13],['Outsiders',13,17],['Minions',17,21],['Demons',21,25]]
 const marksBase='minutes-notes:'+(code||'tabletop')
-let marksKey=marksBase,chatRound=0,chatFilter='all',roundMessages=[],tableInfo=null,liveScript=null
+let marksKey=marksBase,chatRound=0,chatFilter='all',roundMessages=[],tableInfo=null,liveScript=null,liveClock=null
 function validScript(s){
   const labels=['Townsfolk','Outsiders','Minions','Demons'],sizes=[13,4,4,4]
   return s&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=80&&Array.isArray(s.groups)&&s.groups.length===4&&s.groups.every((g,i)=>g&&g.label===labels[i]&&Array.isArray(g.names)&&g.names.length===sizes[i]&&g.names.every(n=>typeof n==='string'&&/^[A-Za-z][A-Za-z '\-]{0,49}$/.test(n)))&&new Set(s.groups.flatMap(g=>g.names)).size===25
@@ -472,12 +479,20 @@ function syncRound(){
   }
   if(!liveScript)try{const s=JSON.parse(sessionStorage.getItem(scriptCache));if(validScript(s))liveScript=s}catch{}
   marksKey=marksBase+':'+round+':'+(liveScript?.name||scriptMeta.name)
+  liveClock=null
+  const clockCache=storage+':clock:'+round
+  const validClock=c=>c&&c.round===round&&(c.endsAt===null||(Number.isFinite(c.endsAt)&&Number.isFinite(c.duration)&&c.duration>0&&c.duration<=3600000&&typeof c.label==='string'&&c.label.length<=70))
+  for(const m of [...roundMessages].reverse()){
+    if(m.from!=='storyteller'||m.to!=='table'||!m.text.startsWith('CLOCK · '))continue
+    try{const c=JSON.parse(m.text.slice('CLOCK · '.length));if(validClock(c)){liveClock=c;sessionStorage.setItem(clockCache,JSON.stringify(c));break}}catch{}
+  }
+  if(!liveClock)try{const c=JSON.parse(sessionStorage.getItem(clockCache));if(validClock(c))liveClock=c}catch{}
   tableInfo=null
   const cache=storage+':tableInfo:'+round
   const ids=new Set(view.players.map(p=>p.id))
   function check(s){
     if(!s||s.round!==round||!Array.isArray(s.living)||!s.living.every(id=>ids.has(id)))return false
-    if(s.ballot!==null&&(!s.ballot||typeof s.ballot.id!=='string'||!ids.has(s.ballot.target)||!Array.isArray(s.ballot.eligible)||!s.ballot.eligible.every(id=>ids.has(id))))return false
+    if(s.ballot!==null&&(!s.ballot||typeof s.ballot.id!=='string'||!(ids.has(s.ballot.target)||s.ballot.target==='storyteller')||!Array.isArray(s.ballot.eligible)||!s.ballot.eligible.every(id=>ids.has(id))))return false
     return true
   }
   for(const m of [...roundMessages].reverse()){
@@ -500,13 +515,15 @@ function renderChat(){
   const card=privateRole()
   if(closed||!card||($('myRole').open&&$('myRoleTitle').textContent!==card[0]))concealCard()
   const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
-  const feed=roundMessages.filter(m=>!(m.from==='storyteller'&&m.to==='table'&&(m.text.startsWith('TABLE STATE · ')||m.text.startsWith('SCRIPT · ')))).filter(m=>chatFilter==='all'||(chatFilter==='public'?m.to==='table':m.to!=='table')).map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
+  const feed=roundMessages.filter(m=>!(m.from==='storyteller'&&m.to==='table'&&(m.text.startsWith('TABLE STATE · ')||m.text.startsWith('SCRIPT · ')||m.text.startsWith('CLOCK · ')))).filter(m=>chatFilter==='all'||(chatFilter==='public'?m.to==='table':m.to!=='table')).map(m=>m.from==='storyteller'&&m.to===me.id&&/^Your character is [^()\r\n]{1,50} \([^()\r\n]{1,40}\)\./.test(m.text)
     ?{...m,text:'Your private character card is ready. Tap “Show my role” above.'}:m).map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
   const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
   const editing=document.activeElement?.id==='draft',caret=$('draft')?.selectionStart
   const last=$('feed'),bottom=reset||!last||last.scrollHeight-last.clientHeight-last.scrollTop<45,scroll=last?.scrollTop||0
   const ballot=tableInfo?.ballot
-  const voteBox=!closed&&ballot&&ballot.eligible.includes(me.id)&&phase.startsWith('VOTING')?'<div class="voteBox"><strong>Vote on '+nameOf(ballot.target)+'</strong><p class="help">Your vote includes the nominee and ballot number.</p><div class="row"><button class="yes" id="voteYes">YES</button><button class="no" id="voteNo">NO</button></div></div>':''
+  const voted=ballot&&roundMessages.find(m=>m.from===me.id&&m.to==='table'&&m.text.endsWith('[ballot '+ballot.id+']')&&/^(YES|NO) on /.test(m.text))
+  const nominee=ballot?(ballot.target==='storyteller'?'Storyteller':nameOf(ballot.target)):''
+  const voteBox=!closed&&ballot&&ballot.eligible.includes(me.id)&&phase.startsWith('VOTING')?'<div class="voteBox"><strong>Vote on '+nominee+'</strong><p class="help">'+(voted?'Vote sent: '+(voted.text.startsWith('YES')?'YES':'NO'):'Cast your vote before the countdown ends.')+'</p><div class="row"><button class="yes'+(voted?.text.startsWith('YES')?' chosen':'')+'" id="voteYes" '+(voted?'disabled':'')+'>YES</button><button class="no'+(voted?.text.startsWith('NO')?' chosen':'')+'" id="voteNo" '+(voted?'disabled':'')+'>NO</button></div></div>':''
   const people=view.players.filter(p=>p.id!==me.id).map(p=>'<option value="'+p.id+'">'+esc(p.name)+(p.bot?' · Bot':'')+'</option>').join('')
   const form=closed?'':('<form class="stack" id="sendForm"><label>Send to<select id="recipient"><option value="storyteller">Storyteller · Private</option><option value="table">Everyone</option>'+people+'</select></label>'+
     '<textarea id="draft" maxlength="600" required aria-label="Message" placeholder="Ask a question, make a choice or talk to the group…"></textarea>'+
@@ -516,6 +533,7 @@ function renderChat(){
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
     '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(liveScript?.name||scriptMeta.name)+'</h2>'+
     '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Game '+chatRound+'</small><strong>'+phase+'</strong></div>'+
+    (!closed&&liveClock?.endsAt?'<div class="phaseClock" id="phaseClock"><small>'+esc(liveClock.label)+'</small><time id="relayClock">--:--</time><div class="clockTrack"><div class="clockFill" id="relayClockFill"></div></div></div>':'')+
     (card&&!closed?'<button id="showRole" aria-haspopup="dialog">Show my role</button>':'')+
     voteBox+
     '<div class="chatFilter">'+[['all','All'],['public','Town'],['private','Private']].map(([id,label])=>'<button data-filter="'+id+'" aria-pressed="'+(chatFilter===id)+'">'+label+'</button>').join('')+'</div>'+
@@ -534,10 +552,11 @@ function renderChat(){
   document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{chatFilter=b.dataset.filter;renderChat();$('feed').scrollTop=$('feed').scrollHeight})
   document.querySelectorAll('[data-whisper]').forEach(b=>b.onclick=()=>{if(!closed){$('recipient').value=b.dataset.whisper;$('draft').focus()}})
   async function castVote(yes){
-    if(busy||!ballot||tableInfo?.ballot?.id!==ballot.id)return
-    await request('send',{turn:view.turn,target:'table',message:(yes?'YES':'NO')+' on '+view.players.find(p=>p.id===ballot.target).name+' [ballot '+ballot.id+']'})
+    if(busy||voted||!ballot||tableInfo?.ballot?.id!==ballot.id)return
+    await request('send',{turn:view.turn,target:'table',message:(yes?'YES':'NO')+' on '+(ballot.target==='storyteller'?'Storyteller':view.players.find(p=>p.id===ballot.target).name)+' [ballot '+ballot.id+']'})
   }
   if(voteBox){$('voteYes').onclick=()=>castVote(true);$('voteNo').onclick=()=>castVote(false)}
+  clock()
   if($('promptCopy'))$('promptCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').value);tell('Chat prompt copied.')}catch{$('prompt').select();tell('Press Ctrl+C to copy.')}}
   if($('closeTable'))$('closeTable').onclick=()=>{if(confirm('Close the session for everyone?'))act('finish')}
   if(!closed){
@@ -581,6 +600,12 @@ function render(){
   clock()
 }
 function clock(){
+  if($('relayClock')&&liveClock?.endsAt){
+    const remaining=Math.max(0,liveClock.endsAt-Date.now()-offset),t=Math.ceil(remaining/1000)
+    $('relayClock').textContent=t?Math.floor(t/60)+':'+String(t%60).padStart(2,'0'):'Time up'
+    $('relayClockFill').style.width=Math.min(100,remaining/liveClock.duration*100)+'%'
+    $('phaseClock').dataset.low=String(t<=15);$('phaseClock').dataset.finished=String(t===0)
+  }
   if(!$('clock')||!view?.deadline)return
   const t=Math.max(0,Math.ceil((view.deadline-Date.now()-offset)/1000))
   $('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
