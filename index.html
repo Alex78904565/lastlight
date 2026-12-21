@@ -95,6 +95,10 @@ nav{padding:6px;margin-bottom:8px}nav .serif{font-size:27px}
 .entry{border-left:2px solid var(--teal);padding:8px 12px;background:#102d37;border-radius:4px}
 .entry.whisper{border-color:#c59cd5;background:#262436}
 .entry.narration{border-color:var(--gold);background:#322d28}
+.phaseBar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#102d33;color:var(--teal)}
+.phaseBar strong{font-size:15px;letter-spacing:.08em}
+.phaseBar[data-period="NIGHT"]{color:#dbd7ff;background:#242541;border-color:#545683}
+.phaseBar[data-period="MORNING"],.phaseBar[data-period="DAY"]{color:var(--gold);background:#322d28;border-color:#795937}
 .entry p{color:var(--paper);white-space:pre-wrap}
 .chatlog small{letter-spacing:.06em;font-size:11px}
 textarea{font:inherit;resize:vertical;min-height:78px;width:100%;color:var(--paper);background:#081c24;border:1px solid var(--line);border-radius:8px;padding:12px}
@@ -382,8 +386,23 @@ function play(){
 function chatStatus(){
   return view.phase==='Closed'?'Session closed':view.online?'Listener recently active':'Waiting for ChatGPT'
 }
+function tablePhase(){
+  if(view.phase==='Closed')return 'CLOSED'
+  const cache=storage+':phase'
+  const valid=/^(SETUP|NIGHT|MORNING|DAY|DISCUSSION|VOTING|DUSK|PAUSED|FINALE)(?: [1-9]\d{0,2})?$/
+  for(const m of [...view.messages].reverse()){
+    if(m.from!=='storyteller'||m.to!=='table')continue
+    const tag=m.text.split(' · ')[0]
+    if(!valid.test(tag))continue
+    try{sessionStorage.setItem(cache,tag)}catch{}
+    return tag
+  }
+  try{const saved=sessionStorage.getItem(cache);if(valid.test(saved))return saved}catch{}
+  return 'SETUP'
+}
 function renderChat(){
   const me=view.me,closed=view.phase==='Closed'
+  const phase=tablePhase()
   const who=id=>id==='storyteller'?'Storyteller':id==='table'?'Everyone':nameOf(id)
   const feed=view.messages.map(m=>'<article class="entry '+(m.to!=='table'?'whisper':m.from==='storyteller'?'narration':'')+'"><small>'+who(m.from)+(m.to!=='table'?' → '+who(m.to)+' · Private':'')+'</small><p>'+esc(m.text)+'</p></article>').join('')
   const draft=$('draft')?.value||'',target=$('recipient')?.value||'storyteller'
@@ -397,6 +416,7 @@ function renderChat(){
     '<input readonly aria-label="ChatGPT prompt" id="prompt" value="Join Lastlight session '+esc(view.session)+' as Storyteller and voice the bot seats. Read Relay-Guide.md and keep listening while we play."><button id="promptCopy">Copy chat prompt</button><button class="link" id="closeTable">End session</button></section>':''
   $('app').innerHTML='<nav class="row"><span class="serif">Lastlight</span><span class="help '+(view.online?'on':'')+'" id="status">'+chatStatus()+'</span><button class="link" id="openScript">Clocktower script</button></nav>'+
     '<div class="board chat" id="panel"><section class="panel card stack"><div class="kicker">ChatGPT table</div><h2>'+esc(scriptMeta.name)+'</h2>'+
+    '<div class="phaseBar" data-period="'+phase.split(' ')[0]+'" role="status"><small>Phase</small><strong>'+phase+'</strong></div>'+
     '<div class="chatlog" id="feed" aria-live="polite">'+(feed||'<p>The table is open. Messages wait here until the host connects the Storyteller.</p>')+'</div>'+
     (closed?'<p>This conversation has ended.</p>':view.waiting?'<p class="help">Message saved to the PC. Waiting for ChatGPT to read it.</p>':'')+form+
     '<p class="help">Private messages are visible to the recipient, the host PC and the shared ChatGPT conversation. The Storyteller and bot seats are voiced in that same chat.</p></section>'+
